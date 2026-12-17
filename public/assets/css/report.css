@@ -1,0 +1,47 @@
+.r-doc { color:#111; font-family: Arial, Helvetica, sans-serif; font-size:10pt; }
+.r-staging { position:absolute; left:-10000px; top:0; }
+.r-sheet { position:relative; overflow:hidden; background:#fff; margin:0 auto 12px; box-shadow:0 2px 12px rgba(0,0,0,.3); }
+.r-block, .r-body, .r-pageno { position:absolute; }
+.r-header.r-line { border-bottom:2px solid #0f1b4c; padding-bottom:2mm; }
+.r-footer.r-line { border-top:1px solid #0f1b4c; padding-top:2mm; }
+.r-row { display:flex; align-items:center; gap:5mm; }
+.r-align-center .r-row { justify-content:center; text-align:center; }
+.r-align-right .r-row { justify-content:flex-end; text-align:right; }
+.r-title { font-size:15pt; font-weight:700; line-height:1.2; }
+.r-subtitle { font-size:11pt; }
+.r-note { font-size:8.5pt; color:#444; white-space:pre-line; }
+.r-footer .r-title { font-size:10pt; } .r-footer .r-subtitle { font-size:9pt; }
+img.r-full { display:block; width:100%; height:auto; object-fit:cover; }
+.r-body { overflow:hidden; }
+.r-heading { text-align:center; font-weight:700; font-size:12pt; }
+.r-period { text-align:center; font-size:9pt; margin-bottom:3mm; }
+.r-table { width:100%; border-collapse:collapse; font-size:8.5pt; }
+.r-table th, .r-table td { border:1px solid #666; padding:1mm 1.5mm; vertical-align:top; overflow-wrap:anywhere; }
+.r-table th { background:#e9e7f7; }
+.r-sign { margin:8mm 0 0 auto; width:65mm; text-align:center; break-inside:avoid; }
+.r-sign-space { height:20mm; }
+.r-sign-name { font-weight:700; text-decoration:underline; }
+.r-pageno { font-size:8pt; color:#555; }
+@media print {
+  * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  html, body { margin:0 !important; padding:0 !important; background:#fff !important; }
+  .no-print, .r-staging { display:none !important; }
+  .preview-frame { padding:0 !important; background:none !important; max-height:none !important; overflow:visible !important; }
+  .r-doc { zoom:1 !important; }
+  .r-sheet { margin:0 !important; box-shadow:none !important; break-after:page; }
+  .r-sheet:last-child { break-after:auto; }
+}
+
+/* Cetak grafik */
+.r-items { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; }
+.r-fig { margin:0; min-width:0; }
+.r-fig-full { grid-column:1 / -1; }
+.r-fig-title { font-weight:700; font-size:9.5pt; margin-bottom:1mm; }
+.r-fig img { display:block; max-width:100%; }
+.r-fig-donut { display:flex; gap:3mm; align-items:center; }
+.r-legend { border-collapse:collapse; font-size:8pt; flex:1; min-width:0; }
+.r-legend td { padding:.4mm 1mm; border-bottom:1px solid #ddd; }
+.r-legend td:nth-child(n+2) { text-align:right; white-space:nowrap; }
+.r-swatch { display:inline-block; width:2.4mm; height:2.4mm; margin-right:1.5mm; border-radius:.5mm; vertical-align:middle; }
+.r-fig-note { font-size:7.5pt; color:#444; margin-top:1mm; }
+.r-table th.num, .r-table td.num { text-align:right; }
