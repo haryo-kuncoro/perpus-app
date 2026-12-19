@@ -159,6 +159,16 @@ class Installer
         if (! empty($in['demo'])) {
             (new \App\Database\Seeds\DemoSeeder(config('Database'), $db))->run();
         }
+        // Catatan audit pertama ditulis lewat koneksi installer sendiri (.env belum ditulis, jadi db_connect() belum menunjuk ke sini)
+        $db->resetDataCache(); // daftar tabel di-cache dari pemeriksaan awal, sebelum migrasi
+        if ($db->tableExists('audit_logs')) {
+            $db->table('audit_logs')->insert([
+                'created_at' => date('Y-m-d H:i:s'), 'user_id' => null, 'username' => 'sistem (instalasi)', 'category' => 'system',
+                'action' => 'system.install', 'status' => 'ok', 'entity' => 'user', 'summary' => 'Aplikasi dipasang, akun superadmin ' . mb_substr((string) $in['admin_username'], 0, 50) . ' dibuat',
+                'details' => json_encode(['meta' => ['versi' => defined('APP_VERSION') ? APP_VERSION : null, 'demo' => ! empty($in['demo'])]], JSON_UNESCAPED_UNICODE),
+                'ip' => isset($_SERVER['REMOTE_ADDR']) ? substr((string) $_SERVER['REMOTE_ADDR'], 0, 45) : null,
+            ]);
+        }
         $db->close();
 
         // 4. .env dan penanda terpasang ditulis terakhir

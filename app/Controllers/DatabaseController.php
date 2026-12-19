@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\Auth;
+use App\Libraries\Audit;
 use App\Libraries\DatabaseBackup;
 use App\Libraries\Migrator;
 use App\Libraries\Settings;
@@ -21,6 +22,7 @@ class DatabaseController extends BaseController
             $name = DatabaseBackup::create();
         } catch (\Throwable $e) {
             log_message('error', 'Backup gagal: {msg}', ['msg' => $e->getMessage()]);
+            Audit::log('database.backup', 'Backup manual gagal: ' . Audit::scrub($e->getMessage()), ['status' => 'fail', 'entity' => 'backup']);
 
             return redirect()->to(site_url('backups'))->with('error', 'Backup gagal: ' . $e->getMessage());
         }
@@ -35,12 +37,16 @@ class DatabaseController extends BaseController
 
     public function download(string $name)
     {
-        return $this->response->download($this->path($name), null);
+        $path = $this->path($name);
+        Audit::log('database.download', "Mengunduh backup {$name}", ['entity' => 'backup', 'entity_id' => $name]);
+
+        return $this->response->download($path, null);
     }
 
     public function deleteBackup(string $name)
     {
         unlink($this->path($name));
+        Audit::log('database.backup_delete', "Menghapus berkas backup {$name}", ['entity' => 'backup', 'entity_id' => $name]);
 
         return redirect()->to(site_url('backups'))->with('success', 'Berkas backup dihapus.');
     }
@@ -49,12 +55,19 @@ class DatabaseController extends BaseController
     {
         $p   = fn (string $k) => trim((string) $this->request->getPost($k));
         $int = static fn (string $v, int $min, int $max, int $def) => (string) (is_numeric($v) ? max($min, min($max, (int) $v)) : $def);
+        $keys   = ['backup_enabled', 'backup_every', 'backup_time', 'backup_weekday', 'backup_hours', 'backup_keep'];
+        $before = array_combine($keys, array_map(static fn ($k) => (string) Settings::get($k), $keys));
         Settings::set([
             'backup_enabled' => $p('backup_enabled') ? '1' : '0',
             'backup_every'   => in_array($p('backup_every'), ['daily', 'weekly', 'hours'], true) ? $p('backup_every') : 'daily',
             'backup_time'    => preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $p('backup_time')) ? $p('backup_time') : '01:00',
             'backup_weekday' => $int($p('backup_weekday'), 1, 7, 1), 'backup_hours' => $int($p('backup_hours'), 1, 168, 6),
             'backup_keep'    => $int($p('backup_keep'), 1, 365, 14),
+        ]);
+
+        $ch = Audit::diff($before, array_combine($keys, array_map(static fn ($k) => (string) Settings::get($k), $keys)));
+        Audit::log('database.schedule', 'Mengubah jadwal backup otomatis' . ($ch ? ' (' . implode(', ', array_keys($ch)) . ')' : ' (tanpa perubahan nilai)'), [
+            'entity' => 'setting', 'changes' => $ch,
         ]);
 
         return redirect()->to(site_url('backups'))->with('success', 'Jadwal backup disimpan.');
@@ -71,7 +84,10 @@ class DatabaseController extends BaseController
         if (! service('throttler')->check('restore_' . Auth::user()['id'], 5, MINUTE)) {
             return $back('Terlalu banyak percobaan. Tunggu sebentar.');
         }
+        $actor = ['id' => Auth::user()['id'], 'username' => Auth::user()['username']];
         if (! password_verify((string) $this->request->getPost('password'), Auth::user()['password'])) {
+            Audit::log('database.restore', "Restore {$name} ditolak: kata sandi konfirmasi salah", ['status' => 'fail', 'entity' => 'backup', 'entity_id' => $name]);
+
             return $back('Kata sandi salah. Database tidak diubah.');
         }
         session_write_close();
@@ -83,6 +99,11 @@ class DatabaseController extends BaseController
             $flash = ['error', $e->getMessage()];
         }
         session()->start();
+        // Dicatat setelah proses: tabel audit ikut kembali ke isi backup, jadi baris ini ditulis ke data yang baru
+        Audit::log('database.restore', $flash[0] === 'success' ? "Memulihkan database dari {$name}" : "Restore dari {$name} gagal: " . Audit::scrub($flash[1]), [
+            'status' => $flash[0] === 'success' ? 'ok' : 'fail', 'user' => $actor, 'entity' => 'backup', 'entity_id' => $name,
+            'meta' => isset($safety) ? ['backup_pengaman' => $safety] : [],
+        ]);
 
         return redirect()->to(site_url('backups'))->with(...$flash);
     }
@@ -101,8 +122,13 @@ class DatabaseController extends BaseController
             $r = Migrator::run();
         } catch (\Throwable $e) {
             log_message('error', 'Migrasi gagal: {msg}', ['msg' => $e->getMessage()]);
+            Audit::log('database.migrate', 'Migrasi database gagal: ' . Audit::scrub($e->getMessage()), ['status' => 'fail', 'entity' => 'database']);
 
             return redirect()->to(site_url('migrations'))->with('error', 'Migrasi gagal: ' . $e->getMessage());
+        }
+
+        if ($r['count']) {
+            Audit::log('database.migrate', "Menjalankan {$r['count']} migrasi database", ['entity' => 'database', 'meta' => ['jumlah' => $r['count'], 'backup_sebelumnya' => $r['backup']]]);
         }
 
         return redirect()->to(site_url('migrations'))->with('success', $r['count']

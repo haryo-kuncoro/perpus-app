@@ -50,6 +50,7 @@ class AutoBackup
         } catch (\Throwable $e) {
             log_message('error', 'Autobackup gagal: {msg}', ['msg' => $e->getMessage()]);
             $result = ['ok' => false, 'message' => mb_substr($e->getMessage(), 0, 300)];
+            Audit::log('database.backup', 'Backup otomatis gagal: ' . Audit::scrub($result['message']), ['status' => 'fail', 'entity' => 'backup']);
         } finally {
             $db->query('SELECT RELEASE_LOCK(?)', [$lock]);
         }

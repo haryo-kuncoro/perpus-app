@@ -9,7 +9,8 @@ $menu = [
     ],
     'SINKRONISASI' => [['sync', 'arrow-repeat', 'Sinkronisasi & Log', 'sync.run'], ['sources', 'hdd-network', 'Sumber Data', 'sources.manage']],
     'SISTEM' => [['users', 'person-gear', 'Pengguna', 'users.manage'], ['roles', 'shield-lock', 'Role & Hak Akses', 'roles.manage'], ['settings', 'gear', 'Pengaturan', 'settings.manage'],
-        ['backups', 'database-down', 'Backup Database', 'database.manage'], ['migrations', 'database-up', 'Migrasi Database', 'database.manage']],
+        ['backups', 'database-down', 'Backup Database', 'database.manage'], ['migrations', 'database-up', 'Migrasi Database', 'database.manage'],
+        ['audit', 'journal-text', 'Audit Log', 'audit.view']],
 ];
 ?><!doctype html>
 <html lang="id">

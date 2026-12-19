@@ -204,6 +204,11 @@ class DatabaseBackup
             }
         }
         rename($tmp, $path);
+        if ($kind !== 'prarestore') {
+            Audit::log('database.backup', "Membuat backup database ({$kind}): {$name}", [
+                'entity' => 'backup', 'entity_id' => $name, 'meta' => ['jenis' => $kind, 'ukuran_byte' => (int) @filesize($path)],
+            ]);
+        }
 
         return $name;
     }

@@ -21,7 +21,7 @@ class Perpus extends BaseConfig
         'Sistem' => [
             'sources.manage' => 'Kelola sumber data (API/Database)', 'settings.manage' => 'Pengaturan aplikasi & SMTP',
             'users.manage' => 'Kelola pengguna', 'roles.manage' => 'Kelola role & hak akses',
-            'database.manage' => 'Backup & migrasi database',
+            'database.manage' => 'Backup & migrasi database', 'audit.view' => 'Lihat & ekspor audit log',
         ],
     ];
 

@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Visitors;
 
 class MemberController extends BaseController
@@ -42,14 +43,32 @@ class MemberController extends BaseController
         if ($t->where('member_code', $d['member_code'])->where('id !=', $id)->countAllResults()) {
             return redirect()->back()->withInput()->with('error', 'Kode anggota sudah dipakai.');
         }
+        $old = $id ? db_connect()->table('members')->where('id', $id)->get()->getRowArray() : null;
+        if ($id && ! $old) {
+            return redirect()->to(site_url('members'))->with('error', 'Anggota tidak ditemukan.');
+        }
         $id ? $t->where('id', $id)->update($d) : $t->insert($d);
+        if ($old) {
+            $ch = Audit::diff($old, $d);
+            Audit::log('member.update', "Mengubah anggota {$old['member_code']} — {$old['name']}" . ($ch ? ' (' . implode(', ', array_keys($ch)) . ')' : ' (tanpa perubahan nilai)'), [
+                'entity' => 'member', 'entity_id' => $id, 'changes' => $ch,
+            ]);
+        } else {
+            Audit::log('member.create', "Menambah anggota {$d['member_code']} — {$d['name']}", [
+                'entity' => 'member', 'entity_id' => db_connect()->insertID(), 'after' => $d,
+            ]);
+        }
 
         return redirect()->to(site_url('members'))->with('success', 'Anggota disimpan.');
     }
 
     public function delete(int $id)
     {
+        $old = db_connect()->table('members')->where('id', $id)->get()->getRowArray();
         db_connect()->table('members')->where('id', $id)->delete();
+        if ($old) {
+            Audit::log('member.delete', "Menghapus anggota {$old['member_code']} — {$old['name']}", ['entity' => 'member', 'entity_id' => $id, 'before' => $old]);
+        }
 
         return redirect()->back()->with('success', 'Anggota dihapus. Riwayat kunjungannya tetap tersimpan.');
     }

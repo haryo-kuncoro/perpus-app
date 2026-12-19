@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\ReportTemplate;
 use App\Libraries\VisitStats;
 use App\Libraries\Xlsx;
@@ -145,6 +146,15 @@ class ReportController extends BaseController
             'charts' => self::CHARTS, 'checked' => $checked]);
     }
 
+    /** Ringkasan parameter laporan untuk audit log */
+    private function auditMeta(array $f, ?array $tpl): array
+    {
+        return array_filter([
+            'mode' => $f['mode'], 'dari' => $f['from'], 'sampai' => $f['to'], 'jenis_pengunjung' => $f['type'] ?: null,
+            'sesi' => $f['session'] ?: null, 'template' => $tpl['name'] ?? null,
+        ], static fn ($v) => $v !== null);
+    }
+
     public function print()
     {
         $f    = $this->filters();
@@ -155,6 +165,9 @@ class ReportController extends BaseController
             return $this->printCharts($f, $tpl);
         }
         [$columns, $rows, $cut] = $this->all($f);
+        Audit::log('report.print', 'Mencetak laporan ' . self::MODES[$f['mode']] . ' ' . $f['from'] . ' s.d. ' . $f['to'], [
+            'entity' => 'report', 'meta' => $this->auditMeta($f, $tpl) + ['jenis' => 'tabel', 'jumlah_baris' => count($rows), 'dipotong' => (bool) $cut],
+        ]);
         $subtitle = 'Periode ' . tgl($f['from'], false) . ' s.d. ' . tgl($f['to'], false)
             . ($f['type'] !== '' ? ' · ' . $f['type'] : '') . ($f['session'] !== '' ? ' · Sesi ' . $f['session'] : '');
 
@@ -174,6 +187,9 @@ class ReportController extends BaseController
         $ids  = array_values(array_filter(array_keys(self::CHARTS), static fn ($k) => is_array($want) && in_array($k, $want, true)));
         $ids  = $ids ?: array_keys(self::CHARTS);
         $data = (new VisitStats())->dashboard('custom', $f['from'], $f['to']);
+        Audit::log('report.print_charts', 'Mencetak grafik laporan ' . $f['from'] . ' s.d. ' . $f['to'] . ' (' . count($ids) . ' grafik)', [
+            'entity' => 'report', 'meta' => $this->auditMeta($f, $tpl) + ['jenis' => 'grafik', 'grafik' => $ids],
+        ]);
 
         return view('reports/print', [
             'config' => ReportTemplate::clean($tpl ? json_decode($tpl['config'], true) : ReportTemplate::defaults()),
@@ -188,6 +204,9 @@ class ReportController extends BaseController
     {
         $f = $this->filters();
         [$columns, $rows] = $this->all($f);
+        Audit::log('report.export', "Mengekspor laporan {$f['mode']} ke Excel {$f['from']} s.d. {$f['to']}", [
+            'entity' => 'report', 'meta' => $this->auditMeta($f, null) + ['jenis' => 'xlsx', 'jumlah_baris' => count($rows)],
+        ]);
 
         return $this->response->download("laporan_{$f['mode']}_{$f['from']}_{$f['to']}.xlsx", Xlsx::write(array_merge([$columns], $rows), 'Laporan'));
     }

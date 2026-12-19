@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Auth;
 use App\Libraries\Mailer;
 
@@ -54,26 +55,46 @@ class AuthController extends BaseController
         $back  = static fn (string $msg) => redirect()->to(site_url('login'))->with('error', $msg)->with('login', $login);
         $ip    = $this->request->getIPAddress();
 
+        $who  = ['id' => null, 'username' => mb_substr($login, 0, 100) ?: '(kosong)'];
+        $fail = static fn (string $action, string $why) => Audit::log($action, $why, [
+            'status' => 'fail', 'user' => $who, 'entity' => 'user', 'meta' => ['login_dicoba' => mb_substr($login, 0, 100)],
+        ]);
         if ($this->throttled("login_ip_{$ip}", 15, MINUTE) || $this->throttled('login_user_' . mb_strtolower($login), 6, MINUTE)) {
+            $fail('auth.login_blocked', "Login diblokir sementara (terlalu banyak percobaan): {$who['username']}");
+
             return $back('Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.');
         }
         if (! $this->human()) {
+            $fail('auth.login_fail', "Login gagal, verifikasi \"Saya bukan robot\" tidak lolos: {$who['username']}");
+
             return $back('Verifikasi "Saya bukan robot" gagal. Centang kembali lalu coba lagi.');
         }
         $user = db_connect()->table('users')->groupStart()->where('username', $login)->orWhere('email', $login)->groupEnd()
             ->where('active', 1)->get()->getRowArray();
         if (! $user || ! password_verify((string) $this->request->getPost('password'), $user['password'])) {
+            Audit::log('auth.login_fail', 'Login gagal, ' . ($user ? "kata sandi salah untuk {$user['username']}" : "pengguna tidak ditemukan/nonaktif: {$who['username']}"), [
+                'status' => 'fail', 'entity' => 'user', 'entity_id' => $user['id'] ?? null,
+                'user' => $user ? ['id' => $user['id'], 'username' => $user['username']] : $who,
+                'meta' => ['login_dicoba' => mb_substr($login, 0, 100), 'alasan' => $user ? 'kata sandi salah' : 'pengguna tidak ada atau nonaktif'],
+            ]);
+
             return $back('Username atau kata sandi salah.');
         }
         session()->regenerate(true);
         session()->set(['uid' => $user['id'], 'stamp' => Auth::stamp($user['password'])]);
         db_connect()->table('users')->where('id', $user['id'])->update(['last_login_at' => date('Y-m-d H:i:s')]);
+        Audit::log('auth.login', "Login berhasil: {$user['username']}", [
+            'entity' => 'user', 'entity_id' => $user['id'], 'user' => ['id' => $user['id'], 'username' => $user['username']],
+        ]);
 
         return redirect()->to(site_url('/'));
     }
 
     public function logout()
     {
+        if ($u = Auth::user()) {
+            Audit::log('auth.logout', "Logout: {$u['username']}", ['entity' => 'user', 'entity_id' => $u['id']]);
+        }
         session()->destroy();
 
         return redirect()->to(site_url('login'));
@@ -108,6 +129,14 @@ class AuthController extends BaseController
             if ($error) {
                 log_message('error', 'Email reset gagal: ' . $error);
             }
+            Audit::log('auth.forgot', "Permintaan atur ulang kata sandi untuk {$user['username']}" . ($error ? ' (email gagal terkirim)' : ''), [
+                'status' => $error ? 'fail' : 'ok', 'entity' => 'user', 'entity_id' => $user['id'],
+                'user' => ['id' => $user['id'], 'username' => $user['username']], 'meta' => $error ? ['error' => Audit::scrub($error)] : [],
+            ]);
+        } else {
+            Audit::log('auth.forgot', 'Permintaan atur ulang kata sandi untuk email yang tidak terdaftar', [
+                'status' => 'fail', 'user' => ['id' => null, 'username' => '(tamu)'],
+            ]);
         }
 
         return $done;
@@ -142,6 +171,10 @@ class AuthController extends BaseController
         $db = db_connect();
         $db->table('users')->where('id', $row['user_id'])->update(['password' => password_hash($pass, PASSWORD_DEFAULT), 'must_change_password' => 0]);
         $db->table('password_resets')->where('id', $row['id'])->update(['used_at' => date('Y-m-d H:i:s')]);
+        $ru = $db->table('users')->select('id, username')->where('id', $row['user_id'])->get()->getRowArray();
+        Audit::log('auth.reset', 'Kata sandi diatur ulang lewat tautan email: ' . ($ru['username'] ?? '#' . $row['user_id']), [
+            'entity' => 'user', 'entity_id' => $row['user_id'], 'user' => ['id' => $row['user_id'], 'username' => $ru['username'] ?? '?'],
+        ]);
 
         return redirect()->to(site_url('login'))->with('success', 'Kata sandi diperbarui. Silakan masuk.');
     }

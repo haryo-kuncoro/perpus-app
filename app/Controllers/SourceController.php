@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Settings;
 use App\Libraries\SyncService;
 use CodeIgniter\Exceptions\PageNotFoundException;
@@ -16,6 +17,29 @@ class SourceController extends BaseController
     {
         return db_connect()->table('data_sources')->where('id', $id)->get()->getRowArray()
             ?? throw PageNotFoundException::forPageNotFound();
+    }
+
+    /** Tampilan konfigurasi untuk audit: rahasia, header, dan query string tidak pernah ikut tercatat */
+    private function auditView(array $cfg): array
+    {
+        $o = [];
+        foreach ($cfg as $k => $v) {
+            if ($k === 'map' && is_array($v)) {
+                foreach ($v as $f => $x) {
+                    $o["map.{$f}"] = $x;
+                }
+            } elseif (in_array($k, ['auth_secret', 'db_pass'], true)) {
+                $o[$k] = $v !== '' ? '(tersimpan)' : '';
+            } elseif (in_array($k, ['headers', 'query'], true)) {
+                $o[$k] = $v !== '' ? '(tersimpan #' . substr(sha1((string) $v), 0, 6) . ')' : '';
+            } elseif ($k === 'url') {
+                $o[$k] = preg_replace('/\?.*$/', '?…', (string) $v);
+            } else {
+                $o[$k] = $v;
+            }
+        }
+
+        return $o;
     }
 
     public function index()
@@ -78,9 +102,20 @@ class SourceController extends BaseController
         $t = db_connect()->table('data_sources');
         if ($id) {
             $t->where('id', $id)->update($row);
+            $ch = Audit::diff($this->auditView($prev) + ['name' => $old['name'], 'type' => $old['type'], 'active' => $old['active']],
+                $this->auditView($cfg) + ['name' => $name, 'type' => $type, 'active' => $row['active']]);
+            if ($this->request->getPost('reset_cursor')) {
+                $ch['posisi_sinkron'] = [$old['cursor_time'], '(diulang dari awal)'];
+            }
+            Audit::log('source.update', "Mengubah sumber data {$name}" . ($ch ? ' (' . implode(', ', array_keys($ch)) . ')' : ' (tanpa perubahan nilai)'), [
+                'entity' => 'source', 'entity_id' => $id, 'changes' => $ch,
+            ]);
         } else {
             $t->insert($row);
             $id = db_connect()->insertID();
+            Audit::log('source.create', "Menambah sumber data {$name} ({$type})", [
+                'entity' => 'source', 'entity_id' => $id, 'after' => $this->auditView($cfg) + ['name' => $name, 'type' => $type, 'active' => $row['active']],
+            ]);
         }
 
         return redirect()->to(site_url("sources/{$id}/edit"))->with('success', 'Sumber data disimpan. Gunakan "Uji koneksi" untuk memastikan.');
@@ -91,18 +126,24 @@ class SourceController extends BaseController
         $src = $this->find($id);
         try {
             $rows = (new SyncService())->test($src);
+            Audit::log('source.test', "Uji koneksi sumber data {$src['name']}: berhasil, " . count($rows) . ' baris contoh', ['entity' => 'source', 'entity_id' => $id]);
 
             return $this->response->setJSON(['ok' => true, 'total' => count($rows), 'warning' => SyncService::idWarning($src, $rows),
                 'rows' => array_slice($rows, 0, 5)]);
         } catch (\Throwable $e) {
+            Audit::log('source.test', "Uji koneksi sumber data {$src['name']}: GAGAL — " . Audit::scrub($e->getMessage()), ['entity' => 'source', 'entity_id' => $id, 'status' => 'fail']);
+
             return $this->response->setJSON(['ok' => false, 'message' => $e->getMessage()]);
         }
     }
 
     public function delete(int $id)
     {
-        $this->find($id);
+        $old = $this->find($id);
         db_connect()->table('data_sources')->where('id', $id)->delete();
+        Audit::log('source.delete', "Menghapus sumber data {$old['name']} ({$old['type']})", [
+            'entity' => 'source', 'entity_id' => $id, 'before' => $this->auditView(json_decode($old['config'] ?: '{}', true) ?: []) + ['name' => $old['name'], 'type' => $old['type']],
+        ]);
 
         return redirect()->back()->with('success', 'Sumber dihapus. Data yang sudah ditarik tetap ada.');
     }

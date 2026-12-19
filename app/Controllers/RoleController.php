@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Auth;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -46,6 +47,7 @@ class RoleController extends BaseController
         $perms = array_filter($perms, [Auth::class, 'can']);
         $db    = db_connect();
         $row   = ['name' => $name, 'description' => mb_substr(trim((string) $this->request->getPost('description')), 0, 200)];
+        $oldPerms = $old ? Auth::rolePermissions($id, $old['slug']) : [];
         $db->transStart();
         if ($old) {
             $db->table('roles')->where('id', $id)->update($row);
@@ -58,6 +60,25 @@ class RoleController extends BaseController
             $db->table('role_permissions')->insert(['role_id' => $id, 'permission' => $p]);
         }
         $db->transComplete();
+        $perms = array_values($perms);
+        $add   = array_values(array_diff($perms, $oldPerms));
+        $del   = array_values(array_diff($oldPerms, $perms));
+        if ($old) {
+            $ch = Audit::diff(['name' => $old['name'], 'description' => $old['description']], ['name' => $row['name'], 'description' => $row['description']]);
+            if ($add) {
+                $ch['hak_ditambah'] = [null, $add];
+            }
+            if ($del) {
+                $ch['hak_dicabut'] = [$del, null];
+            }
+            Audit::log('role.update', "Mengubah role {$name}" . ($add || $del ? ' (+' . count($add) . ' / −' . count($del) . ' hak akses)' : ''), [
+                'entity' => 'role', 'entity_id' => $id, 'changes' => $ch,
+            ]);
+        } else {
+            Audit::log('role.create', "Membuat role {$name} dengan " . count($perms) . ' hak akses', [
+                'entity' => 'role', 'entity_id' => $id, 'after' => ['name' => $name, 'description' => $row['description'], 'hak_akses' => $perms],
+            ]);
+        }
 
         return redirect()->to(site_url('roles'))->with('success', 'Role dan hak akses disimpan.');
     }
@@ -69,6 +90,7 @@ class RoleController extends BaseController
             return redirect()->back()->with('error', 'Role bawaan atau yang masih dipakai tidak bisa dihapus.');
         }
         db_connect()->table('roles')->where('id', $id)->delete();
+        Audit::log('role.delete', "Menghapus role {$r['name']}", ['entity' => 'role', 'entity_id' => $id, 'before' => ['name' => $r['name'], 'description' => $r['description']]]);
 
         return redirect()->back()->with('success', 'Role dihapus.');
     }

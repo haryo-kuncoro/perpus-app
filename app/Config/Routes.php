@@ -80,6 +80,9 @@ $routes->group('', ['filter' => 'auth'], static function (RouteCollection $r) {
     $r->post('backups/(:segment)/delete', 'DatabaseController::deleteBackup/$1', $p('database.manage'));
     $r->post('backups/schedule', 'DatabaseController::schedule', $p('database.manage'));
     $r->post('backups/(:segment)/restore', 'DatabaseController::restore/$1', $p('database.manage'));
+    $r->get('audit', 'AuditController::index', $p('audit.view'));
+    $r->get('audit/export', 'AuditController::export', $p('audit.view'));
+    $r->get('audit/(:num)', 'AuditController::show/$1', $p('audit.view'));
     $r->get('migrations', 'DatabaseController::migrations', $p('database.manage'));
     $r->post('migrations/run', 'DatabaseController::migrate', $p('database.manage'));
 

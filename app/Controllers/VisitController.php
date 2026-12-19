@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Auth;
 use App\Libraries\SyncService;
 use App\Libraries\Visitors;
@@ -61,6 +62,12 @@ class VisitController extends BaseController
         return $row;
     }
 
+    /** Kolom kunjungan yang berguna untuk jejak audit */
+    private function snapshot(array $r): array
+    {
+        return array_intersect_key($r, array_flip(['member_code', 'name', 'visitor_type', 'gender', 'institution', 'study_program', 'semester', 'class_name', 'purpose', 'visited_at', 'source']));
+    }
+
     private function member(string $code): ?array
     {
         return $code === '' ? null : db_connect()->table('members')->where('member_code', $code)->get()->getRowArray();
@@ -99,7 +106,11 @@ class VisitController extends BaseController
         if (is_string($row)) {
             return redirect()->back()->withInput()->with('error', $row);
         }
-        db_connect()->table('visits')->insert($row + ['source' => 'manual', 'created_by' => Auth::user()['id']]);
+        $db = db_connect();
+        $db->table('visits')->insert($row + ['source' => 'manual', 'created_by' => Auth::user()['id']]);
+        Audit::log('visit.create', "Menambah kunjungan manual: {$row['name']}", [
+            'entity' => 'visit', 'entity_id' => $db->insertID(), 'after' => $this->snapshot($row),
+        ]);
 
         return redirect()->to(site_url('visits/new'))->with('success', "Kunjungan {$row['name']} tercatat.");
     }
@@ -125,6 +136,9 @@ class VisitController extends BaseController
                 + ['source' => 'manual', 'created_by' => Auth::user()['id']]);
             $ok++;
         }
+        Audit::log('visit.batch', "Input cepat per kode anggota: {$ok} kunjungan tercatat" . ($unknown ? ', ' . count($unknown) . ' kode tidak dikenal' : ''), [
+            'entity' => 'visit', 'meta' => ['kode' => $codes, 'tercatat' => $ok, 'tidak_dikenal' => $unknown, 'keperluan' => (string) $this->request->getPost('purpose')],
+        ]);
         $r = redirect()->to(site_url('visits/new'))->with('success', "{$ok} kunjungan tercatat.");
 
         return $unknown ? $r->with('warning', 'Kode tidak ditemukan/nonaktif: ' . implode(', ', $unknown)) : $r;
@@ -132,12 +146,16 @@ class VisitController extends BaseController
 
     public function update(int $id)
     {
-        $this->find($id);
+        $old = $this->find($id);
         $row = $this->input();
         if (is_string($row)) {
             return redirect()->back()->withInput()->with('error', $row);
         }
         db_connect()->table('visits')->where('id', $id)->update($row);
+        $changes = Audit::diff($old, $row);
+        Audit::log('visit.update', "Mengubah kunjungan #{$id}: {$old['name']}" . ($changes ? ' (' . implode(', ', array_keys($changes)) . ')' : ' (tanpa perubahan nilai)'), [
+            'entity' => 'visit', 'entity_id' => $id, 'changes' => $changes,
+        ]);
 
         return redirect()->to(site_url('visits'))->with('success', 'Data diperbarui.');
     }
@@ -145,8 +163,11 @@ class VisitController extends BaseController
     /** Hapus lunak: kunci unik tetap ada sehingga sinkron tidak memasukkannya lagi */
     public function delete(int $id)
     {
-        $this->find($id);
+        $old = $this->find($id);
         db_connect()->table('visits')->where('id', $id)->update(['deleted_at' => date('Y-m-d H:i:s')]);
+        Audit::log('visit.delete', "Menghapus kunjungan #{$id}: {$old['name']} ({$old['visited_at']})", [
+            'entity' => 'visit', 'entity_id' => $id, 'before' => $this->snapshot($old),
+        ]);
 
         return redirect()->back()->with('success', 'Data dihapus.');
     }

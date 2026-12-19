@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Auth;
 use App\Libraries\Mailer;
 use App\Libraries\Settings;
@@ -49,7 +50,24 @@ class SettingController extends BaseController
         } elseif ($data['smtp_host'] !== Settings::get('smtp_host')) {
             $data['smtp_pass'] = '';
         }
+        $data['audit_keep_days'] = (function (string $v): string {
+            $n = is_numeric($v) ? (int) $v : 365;
+
+            return (string) ($n <= 0 ? 0 : max(30, min(3650, $n)));
+        })($p('audit_keep_days'));
+        $before = [];
+        foreach ($data as $k => $_) {
+            $before[$k] = (string) Settings::get($k);
+        }
         Settings::set($data);
+        $after = array_map('strval', $data);
+        $ch    = Audit::diff($before, $after);
+        if (isset($ch['smtp_pass'])) {
+            $ch['smtp_pass'] = ['(tersimpan)', $pass !== '' ? '(diganti)' : '(dihapus)'];
+        }
+        Audit::log('setting.update', $ch ? 'Mengubah pengaturan: ' . implode(', ', array_slice(array_keys($ch), 0, 8)) . (count($ch) > 8 ? ', …' : '') : 'Menyimpan pengaturan (tanpa perubahan nilai)', [
+            'entity' => 'setting', 'changes' => $ch,
+        ]);
 
         return redirect()->to(site_url('settings'))->with('success', 'Pengaturan disimpan.');
     }
@@ -58,6 +76,9 @@ class SettingController extends BaseController
     {
         $to    = Auth::user()['email'];
         $error = Mailer::send($to, 'Uji SMTP', '<p>Konfigurasi SMTP berhasil.</p>');
+        Audit::log('setting.mail_test', $error ? 'Uji kirim SMTP gagal' : "Uji kirim SMTP berhasil ke {$to}", [
+            'status' => $error ? 'fail' : 'ok', 'entity' => 'setting', 'meta' => $error ? ['error' => Audit::scrub($error)] : [],
+        ]);
 
         return redirect()->to(site_url('settings'))->with($error ? 'error' : 'success',
             $error ? 'Gagal mengirim: ' . mb_substr($error, 0, 400) : "Email uji terkirim ke {$to}.");

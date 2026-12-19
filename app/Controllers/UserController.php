@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Auth;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
@@ -74,17 +75,36 @@ class UserController extends BaseController
             }
         }
         $id ? $t->where('id', $id)->update($d) : $t->insert($d);
+        $newId    = $id ?: (int) db_connect()->insertID();
+        $roleName = static fn (int $rid) => db_connect()->table('roles')->select('name')->where('id', $rid)->get()->getRow('name') ?? "#{$rid}";
+        $show     = static fn (array $u) => ['name' => $u['name'], 'username' => $u['username'], 'email' => $u['email'], 'role' => $roleName((int) $u['role_id']), 'active' => (int) $u['active']];
+        if ($id) {
+            $ch = Audit::diff($show($old), $show($d));
+            if ($pass !== '') {
+                $ch['password'] = ['(lama)', '(diatur ulang oleh admin)'];
+            }
+            Audit::log('user.update', "Mengubah pengguna {$d['username']}" . ($ch ? ' (' . implode(', ', array_keys($ch)) . ')' : ''), [
+                'entity' => 'user', 'entity_id' => $id, 'changes' => $ch,
+            ]);
+        } else {
+            Audit::log('user.create', "Menambah pengguna {$d['username']} (role {$roleName((int) $d['role_id'])})", [
+                'entity' => 'user', 'entity_id' => $newId, 'after' => $show($d),
+            ]);
+        }
 
         return redirect()->to(site_url('users'))->with('success', 'Pengguna disimpan.');
     }
 
     public function delete(int $id)
     {
-        $this->find($id);
+        $u = $this->find($id);
         if ($id === (int) Auth::user()['id']) {
             return redirect()->back()->with('error', 'Tidak bisa menghapus akun sendiri.');
         }
         db_connect()->table('users')->where('id', $id)->delete();
+        Audit::log('user.delete', "Menghapus pengguna {$u['username']}", [
+            'entity' => 'user', 'entity_id' => $id, 'before' => ['name' => $u['name'], 'username' => $u['username'], 'email' => $u['email'], 'role' => $u['slug']],
+        ]);
 
         return redirect()->back()->with('success', 'Pengguna dihapus.');
     }

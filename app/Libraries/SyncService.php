@@ -94,6 +94,16 @@ class SyncService
         }
         $db->query('SELECT RELEASE_LOCK(?)', [$lock]);
 
+        // Audit: sinkron manual selalu dicatat; yang otomatis hanya bila membawa data baru atau gagal dengan pesan baru
+        $sameError = $status === 'error' && $src['last_status'] === 'error' && $src['last_message'] === $message;
+        if ($by === 'manual' || $stats['inserted'] > 0 || ($status === 'error' && ! $sameError)) {
+            $label = ['manual' => 'manual', 'cron' => 'otomatis (cron)', 'dashboard' => 'otomatis (dashboard)', 'live' => 'otomatis (live monitor)'][$by] ?? $by;
+            Audit::log('sync.run', "Sinkronisasi {$label}: {$src['name']} — " . Audit::scrub($message), [
+                'entity' => 'source', 'entity_id' => $src['id'], 'status' => $status === 'ok' ? 'ok' : 'fail',
+                'meta' => ['sumber' => $src['name'], 'dijalankan_oleh' => $by, 'rentang_dari' => $from, 'rentang_sampai' => $to] + $stats,
+            ]);
+        }
+
         return ['name' => $src['name'], 'status' => $status, 'message' => $message] + $stats;
     }
 

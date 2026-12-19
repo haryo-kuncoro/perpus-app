@@ -1,4 +1,4 @@
-# PustakaPantau — Monitoring Pengunjung Perpustakaan (v1.7.0)
+# PustakaPantau — Monitoring Pengunjung Perpustakaan (v1.8.0)
 
 CodeIgniter 4.7.7 · MySQL/MariaDB · Bootstrap 5.3 · Bootstrap Icons · SweetAlert2 · Chart.js
 Semua aset dan folder `vendor/` sudah disertakan (tidak perlu CDN).
@@ -45,6 +45,20 @@ Hanya berkas otomatis yang dibersihkan sesuai batas jumlah. Uji paksa: `php spar
 menampilkan halaman tunggu selama proses; bila gagal, data dikembalikan otomatis. Hanya berkas buatan
 aplikasi ini yang diterima. Jika server mati di tengah restore dan tidak bisa login, impor berkas
 *Sebelum restore* lewat phpMyAdmin.
+
+## Yang baru di v1.8.0
+
+**Audit Log** (menu Sistem → Audit Log). Setiap aksi yang mengubah data atau keamanan dicatat: siapa, kapan, apa, hasilnya, dan alamat IP.
+
+- **Yang dicatat:** login berhasil, login gagal (termasuk username yang dicoba dan alasannya), login diblokir, logout, sesi berakhir, lupa/atur ulang kata sandi, ganti kata sandi; tambah/ubah/hapus pengunjung dan anggota; import Excel; sinkron manual dan otomatis (cron, dashboard, live monitor); sumber data (termasuk uji koneksi); template laporan; cetak dan ekspor laporan (tabel maupun grafik); pengaturan dan uji SMTP; pengguna dan role (hak akses yang ditambah/dicabut); backup, unduh, hapus, jadwal, restore, migrasi; ekspor audit log itu sendiri.
+- **Perubahan** disimpan sebagai pasangan *sebelum → sesudah*; klik ikon mata untuk melihat rincian.
+- **Yang tidak pernah disimpan:** kata sandi, token, kunci API, rahasia SMTP, header/query sumber data. Nilainya diganti `••••••` atau "(tersimpan)".
+- **Filter & ekspor:** rentang tanggal, kategori, status, pengguna, IP, dan pencarian teks; ekspor CSV mengikuti filter (maksimal 20.000 baris).
+- **Hanya-baca:** tidak ada tombol ubah/hapus. Catatan lama dihapus otomatis sesuai **Pengaturan → Simpan audit log (hari)**, bawaan 365; isi 0 untuk selamanya.
+- **Hak akses:** `audit.view`, bawaan hanya superadmin; bisa diberikan ke role lain di Role & Hak Akses.
+- **Username yang dicoba saat login gagal** tercatat apa adanya (dipotong 100 karakter). Bila ada yang salah mengetik kata sandi di kolom username, kata sandi itu akan terlihat di sini; batasi akses audit log.
+- **Restore database** mengembalikan audit log ke isi backup tersebut; baris "restore" ditulis setelah proses selesai sehingga tetap tercatat.
+- **Upgrade dari v1.7.0:** timpa berkas (pertahankan `.env` dan `writable/`), lalu buka **Migrasi Database** dan klik **Jalankan migrasi**. Sebelum migrasi dijalankan, aplikasi tetap berjalan normal, hanya belum mencatat.
 
 ## Yang baru di v1.7.0
 - **Cetak / PDF grafik** di halaman **Laporan**: pilih cetak **Tabel laporan** (seperti sebelumnya) atau **Grafik**.

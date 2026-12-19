@@ -24,8 +24,11 @@ class Auth
             $ttl  = (int) config('Session')->expiration;
             $seen = (int) session('seen');
             if ($row && $ttl > 0 && $seen > 0 && time() - $seen > $ttl) {
-                $row            = null;
-                self::$expired  = true;
+                self::$expired = true;
+                Audit::log('auth.session_expired', "Sesi {$row['username']} berakhir karena tidak aktif lebih dari " . ($ttl >= 60 ? intdiv($ttl, 60) . ' menit' : $ttl . ' detik'), [
+                    'entity' => 'user', 'entity_id' => $row['id'], 'user' => ['id' => $row['id'], 'username' => $row['username']],
+                ]);
+                $row = null;
             }
             if ($row) {
                 session()->set('seen', time());

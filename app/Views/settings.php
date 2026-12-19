@@ -31,6 +31,9 @@
     <div class="col-12 small text-body-secondary" id="smh">Pengguna otomatis keluar bila tidak ada aktivitas selama waktu ini (5–43200 menit; 1440 = 1 hari).
       Kosongkan untuk mengikuti <code>session.expiration</code> di <code>.env</code> (saat ini <?= intdiv($envSec, 60) ?> menit). Berlaku mulai permintaan berikutnya.
       Halaman <b>Dashboard</b> dan <b>Live Monitor</b> yang dibiarkan terbuka dianggap aktivitas, jadi layar lobi tidak ikut keluar.</div>
+    <div class="col-md-7 mt-2"><label class="form-label small" for="akd">Simpan audit log (hari)</label>
+      <input type="number" min="0" max="3650" class="form-control" id="akd" name="audit_keep_days" value="<?= $v('audit_keep_days') ?>" aria-describedby="akh"></div>
+    <div class="col-12 small text-body-secondary" id="akh">Catatan audit yang lebih lama dari ini dihapus otomatis (30–3650 hari). Isi <b>0</b> untuk menyimpan selamanya.</div>
   </div></div></div></div>
   <div class="col-lg-6"><div class="card h-100"><div class="card-header"><i class="bi bi-broadcast"></i> Live monitor</div><div class="card-body"><div class="row g-2">
     <div class="col-6"><label class="form-label small" for="lps">Ambil data API tiap (detik)</label><input type="number" min="0" max="3600" class="form-control" id="lps" name="live_pull_seconds" value="<?= $v('live_pull_seconds') ?>"></div>

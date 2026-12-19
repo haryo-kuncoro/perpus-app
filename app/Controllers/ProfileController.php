@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Auth;
 
 class ProfileController extends BaseController
@@ -32,6 +33,14 @@ class ProfileController extends BaseController
             session()->set('stamp', Auth::stamp($data['password']));
         }
         db_connect()->table('users')->where('id', $user['id'])->update($data);
+        if ($data['name'] !== $user['name']) {
+            Audit::log('user.profile', "Mengubah nama profil {$user['username']}", [
+                'entity' => 'user', 'entity_id' => $user['id'], 'changes' => ['name' => [$user['name'], $data['name']]],
+            ]);
+        }
+        if (isset($data['password'])) {
+            Audit::log('auth.password_change', "Mengganti kata sandi sendiri: {$user['username']}", ['entity' => 'user', 'entity_id' => $user['id']]);
+        }
 
         return redirect()->to(site_url('profile'))->with('success', 'Profil disimpan.');
     }

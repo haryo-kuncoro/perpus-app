@@ -1,6 +1,6 @@
 /* Service worker PustakaPantau. Hanya menyimpan berkas statis (CSS/JS/ikon) dan halaman offline.
    Halaman aplikasi, data, dan semua POST SELALU diambil dari server, tidak pernah disimpan. */
-const VERSION = 'pustakapantau-v1.7.0';
+const VERSION = 'pustakapantau-v1.8.0';
 const STATIC = VERSION + '-static';
 const SCOPE = self.registration.scope; // diakhiri "/", ikut subfolder instalasi
 const OFFLINE = new URL('offline.html', SCOPE).href;

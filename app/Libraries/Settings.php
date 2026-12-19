@@ -7,7 +7,7 @@ class Settings
     public const DEFAULTS = [
         'app_name' => 'PustakaPantau', 'institution' => 'Perpustakaan', 'per_page' => '20',
         'sync_enabled' => '1', 'sync_every' => '15', 'sync_unit' => 'minute',
-        'poll_seconds' => '60', 'session_minutes' => '',
+        'poll_seconds' => '60', 'session_minutes' => '', 'audit_keep_days' => '365', 'audit_last_purge' => '',
         'live_pull_seconds' => '10', 'live_poll_seconds' => '3', 'live_show_seconds' => '6', 'live_max_age' => '30',
         'live_last_pull' => '',
         'morning_start' => '5', 'afternoon_start' => '12', 'night_start' => '18',

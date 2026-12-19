@@ -31,6 +31,36 @@ CREATE TABLE `data_sources` (
 
 /*!40000 ALTER TABLE `data_sources` DISABLE KEYS */;
 /*!40000 ALTER TABLE `data_sources` ENABLE KEYS */;
+DROP TABLE IF EXISTS `audit_logs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `audit_logs` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `created_at` datetime NOT NULL,
+  `user_id` int(10) unsigned DEFAULT NULL,
+  `username` varchar(100) DEFAULT NULL,
+  `category` varchar(30) NOT NULL,
+  `action` varchar(60) NOT NULL,
+  `status` varchar(10) NOT NULL DEFAULT 'ok',
+  `entity` varchar(40) DEFAULT NULL,
+  `entity_id` varchar(60) DEFAULT NULL,
+  `summary` varchar(500) NOT NULL,
+  `details` mediumtext DEFAULT NULL,
+  `ip` varchar(45) DEFAULT NULL,
+  `user_agent` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_created` (`created_at`),
+  KEY `idx_user` (`user_id`,`created_at`),
+  KEY `idx_category` (`category`,`created_at`),
+  KEY `idx_action` (`action`),
+  KEY `idx_entity` (`entity`,`entity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+/*!40000 ALTER TABLE `audit_logs` DISABLE KEYS */;
+INSERT INTO `audit_logs` (`created_at`,`username`,`category`,`action`,`status`,`entity`,`summary`) VALUES
+(NOW(),'sistem (impor SQL)','system','system.install','ok','database','Database diimpor dari database.sql');
+/*!40000 ALTER TABLE `audit_logs` ENABLE KEYS */;
 DROP TABLE IF EXISTS `members`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -66,14 +96,15 @@ CREATE TABLE `migrations` (
   `time` int(11) NOT NULL,
   `batch` int(11) unsigned NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 /*!40000 ALTER TABLE `migrations` DISABLE KEYS */;
 INSERT INTO `migrations` VALUES
 (1,'2026-12-14-000001','App\\Database\\Migrations\\CreateSchema','default','App',1797282760,1),
 (2,'2026-12-14-000002','App\\Database\\Migrations\\AddStudentFields','default','App',1797282760,1),
-(3,'2026-12-16-000003','App\\Database\\Migrations\\AddLiveMonitor','default','App',1797282760,1);
+(3,'2026-12-16-000003','App\\Database\\Migrations\\AddLiveMonitor','default','App',1797282760,1),
+(4,'2026-12-18-000004','App\\Database\\Migrations\\CreateAuditLogs','default','App',1797282760,1);
 /*!40000 ALTER TABLE `migrations` ENABLE KEYS */;
 DROP TABLE IF EXISTS `password_resets`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;

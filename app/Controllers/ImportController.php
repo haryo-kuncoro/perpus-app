@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\Audit;
 use App\Libraries\Auth;
 use App\Libraries\SyncService;
 use App\Libraries\Visitors;
@@ -86,6 +87,10 @@ class ImportController extends BaseController
                 unlink($old);
             }
         }
+        $bad = count(array_filter($items, static fn ($i) => $i['error'] !== null));
+        Audit::log('import.upload', "Mengunggah berkas import {$type}: " . $file->getClientName() . ' — ' . count($items) . ' baris' . ($bad ? ", {$bad} bermasalah" : ''), [
+            'entity' => $type, 'meta' => ['berkas' => $file->getClientName(), 'ukuran_byte' => $file->getSize(), 'baris' => count($items), 'bermasalah' => $bad],
+        ]);
         $token = bin2hex(random_bytes(16));
         file_put_contents(WRITEPATH . "imports/{$token}.json", json_encode(['uid' => Auth::user()['id'], 'type' => $type, 'items' => $items]));
 
@@ -197,6 +202,7 @@ class ImportController extends BaseController
         $added   = 0;
         $updated = 0;
         $members = $type === 'visits' ? $this->membersByCode($valid) : [];
+        $codes = ['baru' => [], 'diperbarui' => []];
         $db->transStart();
         foreach ($valid as $i) {
             $d = $i['data'];
@@ -210,9 +216,11 @@ class ImportController extends BaseController
                 if ($old) {
                     $db->table('members')->where('id', $old['id'])->update(array_filter($row, static fn ($v) => $v !== null));
                     $updated++;
+                    $codes['diperbarui'][] = $row['member_code'];
                 } else {
                     $db->table('members')->insert($row);
                     $added++;
+                    $codes['baru'][] = $row['member_code'];
                 }
 
                 continue;
@@ -229,9 +237,15 @@ class ImportController extends BaseController
         $db->transComplete();
         @unlink($path . '.done');
         if (! $db->transStatus()) {
+            Audit::log("import.confirm", "Import {$type} GAGAL, tidak ada data yang disimpan", ['entity' => $type, 'status' => 'fail']);
+
             return redirect()->to(site_url("import/{$type}"))->with('error', 'Import gagal, tidak ada data yang disimpan.');
         }
         $skip = count($items) - $added - $updated;
+        Audit::log('import.confirm', "Import {$type} diproses: {$added} baru, {$updated} diperbarui, {$skip} dilewati", [
+            'entity' => $type, 'meta' => ['baru' => $added, 'diperbarui' => $updated, 'dilewati' => $skip]
+                + ($type === 'members' ? ['kode_baru' => array_slice($codes['baru'], 0, 100), 'kode_diperbarui' => array_slice($codes['diperbarui'], 0, 100)] : []),
+        ]);
 
         return redirect()->to(site_url($type))->with('success', "Import selesai: {$added} baru, {$updated} diperbarui, {$skip} dilewati.");
     }
